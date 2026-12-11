@@ -1,8 +1,14 @@
 import { io } from 'socket.io-client';
 
-export const IS_SOCKET_ENABLED = Boolean(import.meta.env.VITE_SOCKET_URL) || !import.meta.env.PROD;
+const rawSocketUrl = import.meta.env.VITE_SOCKET_URL;
+const isLocalSocket = rawSocketUrl && (rawSocketUrl.includes('localhost') || rawSocketUrl.includes('127.0.0.1'));
+export const IS_SOCKET_ENABLED = import.meta.env.PROD
+  ? Boolean(rawSocketUrl && !isLocalSocket)
+  : true;
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+const SOCKET_URL = import.meta.env.PROD
+  ? (IS_SOCKET_ENABLED ? rawSocketUrl : '')
+  : (rawSocketUrl || 'http://localhost:5000');
 
 const createNoopSocket = () => {
   const listeners = new Map();
