@@ -45,7 +45,7 @@ import {
 import { DEFAULT_MENU_30, resetStoredMenu30, getStoredMenu30 } from '../data/defaultMenu30';
 import { getStoredInventory, saveStoredInventory } from '../data/defaultInventory';
 import { getStoredImports, addStoredImport } from '../data/defaultImports';
-import socket from '../services/socket';
+import socket, { IS_SOCKET_ENABLED } from '../services/socket';
 
 // 30 Món ăn gia đình chuẩn đặc tả ### 1. Bảng Dữ Liệu Giá Bán Niêm Yết Siêu Thị: trong CAPNHATMOILAN1.md
 const defaultCostData = DEFAULT_MENU_30.slice(0, 30).map((item, idx) => {
@@ -108,9 +108,9 @@ export default function ManagerPage() {
     notes: ''
   });
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [repRes, invRes, impRes, costRes, utilRes, logRes] = await Promise.all([
         getReportStats().catch(() => ({ data: { success: false } })),
         getInventory().catch(() => ({ data: { success: false } })),
@@ -215,21 +215,20 @@ export default function ManagerPage() {
   useEffect(() => {
     loadData();
 
-    const handleInvUpdate = () => loadData();
+    const handleInvUpdate = () => loadData(true);
     socket.on('inventory:updated', handleInvUpdate);
     socket.on('menu:availability_changed', handleInvUpdate);
     socket.on('restaurant:reset_all', handleInvUpdate);
 
+    const pollTimer = !IS_SOCKET_ENABLED ? setInterval(() => loadData(true), 8000) : null;
+
     return () => {
-      socket.off('inventory:updated', handleInvInvUpdate);
+      if (pollTimer) clearInterval(pollTimer);
+      socket.off('inventory:updated', handleInvUpdate);
       socket.off('menu:availability_changed', handleInvUpdate);
       socket.off('restaurant:reset_all', handleInvUpdate);
     };
   }, []);
-
-  function handleInvInvUpdate() {
-    loadData();
-  }
 
   // Xử lý bật/tắt 1 chạm món ăn trên POS khi hết nguyên liệu
   const handleToggleDish = async (dishId, dishName, currentStatus) => {

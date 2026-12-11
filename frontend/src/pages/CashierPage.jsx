@@ -28,7 +28,7 @@ import {
   closeShift,
   getAllInvoices
 } from '../services/api';
-import socket from '../services/socket';
+import socket, { IS_SOCKET_ENABLED } from '../services/socket';
 
 export default function CashierPage() {
   const [activeSubTab, setActiveSubTab] = useState('billing'); // 'billing', 'history', 'shift'
@@ -135,7 +135,13 @@ export default function CashierPage() {
     socket.on('payment:completed', handleUpdate);
     socket.on('restaurant:reset_all', handleResetAll);
 
+    const pollTimer = !IS_SOCKET_ENABLED ? setInterval(() => {
+      fetchBillingData();
+      fetchShiftData();
+    }, 5000) : null;
+
     return () => {
+      if (pollTimer) clearInterval(pollTimer);
       socket.off('table:status_changed', handleUpdate);
       socket.off('order:created');
       socket.off('payment:completed');

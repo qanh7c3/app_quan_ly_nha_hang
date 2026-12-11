@@ -15,7 +15,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { getTables, updateTableStatus, transferTable, mergeTables, cancelOrderItem, openTable } from '../services/api';
-import socket from '../services/socket';
+import socket, { IS_SOCKET_ENABLED } from '../services/socket';
 import OrderModal from './OrderModal';
 import RecipeModal from '../components/RecipeModal';
 
@@ -39,9 +39,9 @@ export default function TablesPage() {
   const [cancelReasonModal, setCancelReasonModal] = useState({ open: false, orderId: null, itemId: null, reason: '', itemName: '' });
   const [recipeModal, setRecipeModal] = useState({ open: false, dish: null });
 
-  const fetchTablesList = async () => {
+  const fetchTablesList = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await getTables();
       if (res.data.success) {
         setTables(res.data.data);
@@ -56,14 +56,17 @@ export default function TablesPage() {
   useEffect(() => {
     fetchTablesList();
 
-    const handleUpdate = () => fetchTablesList();
+    const handleUpdate = () => fetchTablesList(true);
     socket.on('table:status_changed', handleUpdate);
     socket.on('order:created', handleUpdate);
     socket.on('payment:completed', handleUpdate);
     socket.on('reservation:updated', handleUpdate);
     socket.on('restaurant:reset_all', handleUpdate);
 
+    const pollTimer = !IS_SOCKET_ENABLED ? setInterval(() => fetchTablesList(true), 5000) : null;
+
     return () => {
+      if (pollTimer) clearInterval(pollTimer);
       socket.off('table:status_changed', handleUpdate);
       socket.off('order:created', handleUpdate);
       socket.off('payment:completed');

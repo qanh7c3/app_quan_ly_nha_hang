@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Calendar, Clock, Plus, Users, Phone, CheckCircle, AlertCircle, Sparkles, Filter, ShieldCheck } from 'lucide-react';
 import { getReservations, createReservation, checkInReservation, getWaitlist, addToWaitlist, seatWaitlistCustomer, getTables } from '../services/api';
-import socket from '../services/socket';
+import socket, { IS_SOCKET_ENABLED } from '../services/socket';
 
 export default function ReceptionPage() {
   const [reservations, setReservations] = useState([]);
@@ -33,9 +33,9 @@ export default function ReceptionPage() {
     return now.toISOString().slice(0, 16);
   };
 
-  const fetchData = async () => {
+  const fetchData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [resRes, wlRes, tblRes] = await Promise.all([
         getReservations(),
         getWaitlist(),
@@ -54,12 +54,15 @@ export default function ReceptionPage() {
   useEffect(() => {
     fetchData();
 
-    socket.on('reservation:updated', () => fetchData());
-    socket.on('waitlist:updated', () => fetchData());
-    socket.on('table:status_changed', () => fetchData());
-    socket.on('restaurant:reset_all', () => fetchData());
+    socket.on('reservation:updated', () => fetchData(true));
+    socket.on('waitlist:updated', () => fetchData(true));
+    socket.on('table:status_changed', () => fetchData(true));
+    socket.on('restaurant:reset_all', () => fetchData(true));
+
+    const pollTimer = !IS_SOCKET_ENABLED ? setInterval(() => fetchData(true), 5000) : null;
 
     return () => {
+      if (pollTimer) clearInterval(pollTimer);
       socket.off('reservation:updated');
       socket.off('waitlist:updated');
       socket.off('table:status_changed');

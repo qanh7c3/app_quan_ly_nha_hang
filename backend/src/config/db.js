@@ -62,13 +62,32 @@ const seedDefaultUsers = async () => {
   }
 };
 
+const cached = global.__mongooseCache || (global.__mongooseCache = { conn: null, promise: null, seeded: false });
+
 const connectDB = async () => {
+  if (cached.conn && mongoose.connection.readyState === 1) {
+    return cached.conn;
+  }
+
+  if (!cached.promise) {
+    const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/restaurant_db';
+    cached.promise = mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 }).then(async (conn) => {
+      if (!cached.seeded) {
+        await seedDefaultUsers();
+        cached.seeded = true;
+      }
+      return conn;
+    });
+  }
+
   try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/restaurant_db');
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-    await seedDefaultUsers();
+    cached.conn = await cached.promise;
+    console.log(`MongoDB Connected: ${cached.conn.connection.host}`);
+    return cached.conn;
   } catch (error) {
+    cached.promise = null;
     console.error(`MongoDB Error: ${error.message}`);
+    throw error;
   }
 };
 

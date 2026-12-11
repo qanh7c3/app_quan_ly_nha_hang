@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChefHat, Clock, CheckCircle, Flame, Check, AlertCircle, Ban, X, BookOpen, Utensils, Sparkles, Search, Layers } from 'lucide-react';
 import { getKitchenOrders, updateOrderItemStatus, getMenuItems, emergencyOutOfStock, resetDatabaseMenu30 } from '../services/api';
 import { getStoredMenu30, saveStoredMenu30 } from '../data/defaultMenu30';
-import socket from '../services/socket';
+import socket, { IS_SOCKET_ENABLED } from '../services/socket';
 import RecipeModal from '../components/RecipeModal';
 
 export default function KitchenKDS() {
@@ -20,9 +20,9 @@ export default function KitchenKDS() {
   const [recipeModal, setRecipeModal] = useState({ open: false, item: null });
   const [recipeSearch, setRecipeSearch] = useState('');
 
-  const fetchOrders = async () => {
+  const fetchOrders = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [ordRes, menuRes] = await Promise.all([
         getKitchenOrders().catch(() => ({ data: { success: false, data: [] } })),
         getMenuItems().catch(() => ({ data: { success: false, data: [] } }))
@@ -72,11 +72,14 @@ export default function KitchenKDS() {
 
     socket.on('order:created', handleNewOrder);
     socket.on('kitchen:item_status_changed', handleItemStatusChanged);
-    socket.on('payment:completed', () => fetchOrders());
-    socket.on('order:item_cancelled', () => fetchOrders());
-    socket.on('restaurant:reset_all', () => fetchOrders());
+    socket.on('payment:completed', () => fetchOrders(true));
+    socket.on('order:item_cancelled', () => fetchOrders(true));
+    socket.on('restaurant:reset_all', () => fetchOrders(true));
+
+    const pollTimer = !IS_SOCKET_ENABLED ? setInterval(() => fetchOrders(true), 4000) : null;
 
     return () => {
+      if (pollTimer) clearInterval(pollTimer);
       socket.off('order:created', handleNewOrder);
       socket.off('kitchen:item_status_changed', handleItemStatusChanged);
       socket.off('payment:completed');
@@ -88,6 +91,7 @@ export default function KitchenKDS() {
   const handleUpdateStatus = async (orderId, itemId, nextStatus) => {
     try {
       await updateOrderItemStatus(orderId, itemId, nextStatus);
+      await fetchOrders(true);
     } catch (err) {
       alert('Lỗi cập nhật món: ' + err.message);
     }
